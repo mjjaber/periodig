@@ -2,13 +2,15 @@
 
 A mining game for phones and computers that teaches chemistry. Drive a drill pod underground, dig up all 118 elements, sell them, upgrade the pod and mix samples into 82 products in the lab.
 
+The mission: build a ten-part rocket from what you find and bring a stranded space crew home. There are daily goals, ten hidden treasures, a drone that digs while you are away, and three places for saved games.
+
 Play: https://mjjaber.github.io/periodig/
 
 ## Controls
 
 - Phone: drag anywhere to drive. Drag down to dig, up to fly.
 - Buildings open when you reach the door.
-- Your progress stays on your own device. Settings has a save code to move it to another one.
+- Your progress stays on your own device. The game saves by itself. Settings has a save code and a backup file to move it to another one.
 
 ## Run it
 

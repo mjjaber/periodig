@@ -5,8 +5,8 @@ const fs = require('fs'), vm = require('vm'), path = require('path'), dir = path
 const el = () => ({ getContext: () => ({}), addEventListener() {}, style: {} });
 const box = { console, Math, performance, setTimeout() {}, atob, btoa, matchMedia: () => ({ matches: false }), addEventListener() {}, document: { getElementById: el, createElement: el, addEventListener() {} }, localStorage: {} };
 vm.createContext(box);
-vm.runInContext(fs.readFileSync(dir + '/data.js', 'utf8') + '\n' + fs.readFileSync(dir + '/game.js', 'utf8') + `
-;const ui = { toast() {}, found() {}, home() {}, hud() {} };
+vm.runInContext(fs.readFileSync(dir + '/data.js', 'utf8') + '\n' + fs.readFileSync(dir + '/mission.js', 'utf8') + '\n' + fs.readFileSync(dir + '/game.js', 'utf8') + `
+;const ui = { toast() {}, found() {}, home() {}, hud() {}, saved() {}, relic() {} };
 globalThis.G = { newGame, stat, at, rowLayer, get S() { return S; }, get tiles() { return tiles; }, get dug() { return dug; }, UPGRADES, LAYERS, REC, RECIPES, EL, ELS, JOBS, W, DEPTH,
   digTime: gap => typeof digSeconds === 'function' ? digSeconds(gap) : clamp(.42 * 1.65 ** gap, .16, 2), DRAIN: typeof DRAIN === 'object' ? DRAIN : { drill: 1.6, fly: 2, drive: 1.1, idle: .4 } };`, box);
 const G = box.G, HUMAN = 1.35, SHOP = 30, CAP = 12 * 3600;

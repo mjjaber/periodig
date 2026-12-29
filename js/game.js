@@ -1,9 +1,10 @@
 'use strict';
 /* World, physics and sound effects. Units are tiles and seconds. Row 0 is the first row of ground. */
 const W = 56, H = DEPTH + 3, HW = .37, HH = .42;
-const AIR = 0, DIRT = 1, ROCK = 2, LAVA = 3, GAS = 4, SLAB = 5, ORE = 10; // ORE + atomic number
-const SITES = [{ id: 'sell', x: 17, w: 4, door: 1.35, half: .55 }, { id: 'shop', x: 22, w: 4, door: 1.75, half: .65 }, { id: 'lab', x: 34, w: 4.9, door: 2.1, half: .55 }];
-const PAD = 27.5, SAVE_KEY = 'periodig-save-1';
+const AIR = 0, DIRT = 1, ROCK = 2, LAVA = 3, GAS = 4, SLAB = 5, CHEST = 6, RELIC = 7, ORE = 10; // ORE + atomic number
+const SITES = [{ id: 'sell', x: 17, w: 4, door: 1.35, half: .55 }, { id: 'shop', x: 22, w: 4, door: 1.75, half: .65 }, { id: 'lab', x: 34, w: 4.9, door: 2.1, half: .55 }, { id: 'base', x: 43.2, w: 4.9, door: 2.1, half: .6 }];
+const PAD = 27.5, ROCKET = 45.65, SLOTS = 3, keyOf = n => 'periodig-save-' + n; // slot 1 keeps the name that older versions used
+let slot = 1;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rng = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -11,7 +12,8 @@ const rng = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a
 let S, tiles, dug;
 const fresh = () => ({ v: 1, seed: Math.random() * 1e9 | 0, money: 0, up: { drill: 0, battery: 0, cool: 0, cargo: 0, hull: 0, engine: 0, lamp: 0 },
   items: { patch: 1, cell: 1, blast: 1, warp: 0 }, cargo: {}, store: {}, made: {}, seen: {}, known: {}, job: 0, collider: 0, best: 0, trips: 0,
-  quiz: 0, quizRight: 0, tut: 0, charge: 100, hull: 100, x: PAD, y: -HH, mute: 0, quiet: 0, won: 0, started: 0 });
+  quiz: 0, quizRight: 0, tut: 0, charge: 100, hull: 100, x: PAD, y: -HH, mute: 0, quiet: 0, won: 0, started: 0,
+  parts: 0, launched: 0, met: 0, relics: 0, paint: 0, tod: .5, seenAt: 0, day: 0, dl: 0, g0: 0, g1: 0, g2: 0, c0: 0, c1: 0, c2: 0, cb: 0, gday: 0, gifts: 0, chain: 0 });
 const stat = k => UPGRADES[k].lv[S.up[k]][2];
 const full = () => cargoCount() >= stat('cargo');
 const cargoCount = () => Object.values(S.cargo).reduce((a, b) => a + b, 0);
@@ -45,14 +47,33 @@ function buildWorld() {
   }
   // a friendly first shaft beside the pad and one left of the base
   for (const [x, y, s] of [[14, 1, 'H'], [14, 2, 'H'], [14, 3, 'O'], [15, 3, 'Fe'], [30, 1, 'O'], [30, 2, 'H'], [30, 3, 'H'], [31, 3, 'Na'], [29, 3, 'Cl'], [31, 1, 'C']]) put(x, y, ORE + EL[s].z);
-  pour(); chunks.clear();
+  caves(); pour(); relics(); chunks.clear();
+}
+/* Two caves in each layer, one with a treasure and one with a chest, and a few loose chests. Made after everything else, so older saves keep their veins. */
+let relicAt = [];
+function caves() {
+  const R = rng(S.seed ^ 0x51ab7), set = (x, y, t) => { if (x >= 0 && x < W && y >= 1 && y < DEPTH) tiles[y * W + x] = t; }; relicAt = [];
+  const cave = (cx, cy, r, t) => { [r - 2, r - 1, r, r - 1].forEach((w, j) => { for (let x = cx - w; x <= cx + w; x++) set(x, cy + j - 3, AIR); }); for (let x = cx - r; x <= cx + r; x++) { const k = at(x, cy + 1); if (k === AIR || k === LAVA || k === GAS) set(x, cy + 1, DIRT); } set(cx, cy, t); };
+  for (const L of LAYERS) {
+    const y = (a, b) => L.start + Math.round((a + R() * (b - a)) * L.rows), half = R() < .5, x = l => l ? 6 + (R() * 15 | 0) : 34 + (R() * 15 | 0);
+    const a = L.i ? [x(half), y(.15, .45)] : [32, 11], b = [x(!half), y(.6, .88)]; cave(...a, 4, RELIC); relicAt[L.i] = a[1] * W + a[0]; cave(...b, 3 + (R() * 2 | 0), CHEST);
+    for (let i = 0; i < 3; i++) set(R() * W | 0, y(.12, .95), CHEST);
+  }
+}
+/* A treasure the player already has becomes a chest. One that an old tunnel destroyed moves to the nearest untouched soil. */
+function relics() {
+  LAYERS.forEach((L, i) => {
+    const k = relicAt[i], own = S.relics >> i & 1; if (own) { if (tiles[k] === RELIC) tiles[k] = CHEST; return; } if (tiles[k] === RELIC) return; const kx = k % W, ky = k / W | 0; let best = null, far = 1e9;
+    for (let y = L.start + 3; y < L.start + L.rows; y++) for (let x = 0; x < W; x++) if (tiles[y * W + x] === DIRT) { const d = Math.hypot(x - kx, y - ky); if (d < far) { far = d; best = y * W + x; } } if (best) tiles[best] = RELIC;
+  });
 }
 /* Concrete under the buildings. Poured again after a save loads, because older saves had the lab elsewhere. */
 function pour() { for (const s of SITES) for (let x = Math.floor(s.x) - 1; x < s.x + s.w; x++) tiles[x] = SLAB; for (let x = 26; x < 29; x++) tiles[x] = SLAB; }
 const pack = a => { const b = new Uint8Array(Math.ceil(a.length / 8)); a.forEach((v, i) => { if (v) b[i >> 3] |= 1 << (i & 7); }); let s = ''; b.forEach(c => s += String.fromCharCode(c)); return btoa(s); };
-const unpack = s => { const b = atob(s); for (let i = 0; i < dug.length; i++) if (b.charCodeAt(i >> 3) >> (i & 7) & 1) { dug[i] = 1; tiles[i] = AIR; } pour(); };
+const unpack = s => { const b = atob(s); for (let i = 0; i < dug.length; i++) if (b.charCodeAt(i >> 3) >> (i & 7) & 1) { dug[i] = 1; tiles[i] = AIR; } pour(); relics(); };
 const saveText = () => JSON.stringify({ ...S, dug: pack(dug) });
-function save() { try { localStorage.setItem(SAVE_KEY, saveText()); } catch (e) { /* private mode: play on without saving */ } }
+/* Returns false when the browser does not allow saving (private mode, or storage is full). */
+function save() { if (!S.started) return true; S.seenAt = Date.now(); try { localStorage.setItem(keyOf(slot), saveText()); return true; } catch (e) { return false; } }
 /* Accepts only known keys and sane numbers, so a pasted code cannot inject anything. */
 function load(text) {
   const d = JSON.parse(text), n = fresh(), num = (v, a, b) => { v = +v; if (!isFinite(v)) throw Error('bad save'); return clamp(v, a, b); };
@@ -62,7 +83,7 @@ function load(text) {
   for (const k in n.items) n.items[k] = num(d.items[k] ?? 0, 0, 999) | 0;
   for (const g of ['cargo', 'store', 'seen']) for (const k in d[g]) if (EL[k]) n[g][k] = num(d[g][k], 0, 1e6) | 0;
   for (const g of ['made', 'known']) for (const k in d[g]) if (REC[k]) n[g][k] = num(d[g][k], 0, 1e6) | 0;
-  n.job = clamp(n.job | 0, 0, JOBS.length); n.seed |= 0; const bits = atob(String(d.dug || '')) && d.dug;
+  n.job = clamp(n.job | 0, 0, JOBS.length); n.parts = clamp(n.parts | 0, 0, PARTS.length); n.relics &= 1023; n.paint = clamp(n.paint | 0, 0, n.parts); n.dl = clamp(n.dl | 0, 0, 9); n.tod = clamp(n.tod, 0, 1); n.seed |= 0; const bits = atob(String(d.dug || '')) && d.dug;
   S = n; buildWorld(); if (bits) unpack(bits);
   S.x = clamp(S.x, HW, W - HW); S.y = clamp(S.y, -12, DEPTH - HH); S.hull = clamp(S.hull, 1, stat('hull')); S.charge = clamp(S.charge, 0, stat('battery'));
   if (boxHits(S.x, S.y)) { S.x = PAD; S.y = -HH; }
@@ -99,9 +120,9 @@ const sfx = {
 };
 
 /* ---------- pod ---------- */
-const P = { vx: 0, vy: 0, face: 1, aim: 'down', drill: null, ground: true, thrust: 0, spin: 0, tilt: 0, hurt: 0, dead: 0, heat: 0, ext: 0, inside: null };
-const input = { x: 0, y: 0 }; const cam = { x: PAD, y: -2, snap: true }; let paused = true, time = 0, shake = 0, parts = [], floats = [], hintAt = 0;
-function resetPod() { Object.assign(P, { vx: 0, vy: 0, drill: null, dead: 0, heat: 0 }); parts = []; floats = []; cam.snap = true; }
+const P = { vx: 0, vy: 0, face: 1, aim: 'down', drill: null, ground: true, thrust: 0, spin: 0, tilt: 0, hurt: 0, dead: 0, heat: 0, ext: 0, inside: null, chain: 0, chainT: 0 };
+const input = { x: 0, y: 0 }; const cam = { x: PAD, y: -2, snap: true }; let paused = true, time = 0, shake = 0, parts = [], floats = [], rings = [], hintAt = 0;
+function resetPod() { Object.assign(P, { vx: 0, vy: 0, drill: null, dead: 0, heat: 0, chain: 0, chainT: 0 }); parts = []; floats = []; rings = []; cam.snap = true; }
 function boxHits(x, y) { for (let j = Math.floor(y - HH + .001); j <= Math.floor(y + HH - .001); j++) for (let i = Math.floor(x - HW); i <= Math.floor(x + HW - .0001); i++) if (at(i, j) !== AIR) return true; return false; }
 const atSurface = () => S.y < 0 && P.ground && !P.dead;
 function hurt(n, why) { if (P.dead || n <= 0) return; S.hull -= n; P.hurt = .3; P.why = why; if (S.hull <= 0) { S.hull = 0; rescue(why); } }
@@ -122,17 +143,21 @@ function startDrill(tx, ty, aim) {
   if (t === ROCK) { once('Boulder. Use a blast charge or go around'); return false; }
   if (t > ORE && full()) { once('Cargo is full. You can dig soil, but not ' + ELS[t - ORE - 1].name.toLowerCase()); return false; }
   const gap = L + 1 - stat('drill'); if (gap > 2) { once(LAYERS[L].name + ' is too hard. Upgrade your drill'); return false; }
-  P.drill = { tx, ty, fx: S.x, fy: S.y, t: 0, dur: digSeconds(gap), type: t, L }; P.aim = aim; P.vx = P.vy = 0; return true;
+  P.drill = { tx, ty, fx: S.x, fy: S.y, t: 0, dur: digSeconds(gap) * (1 - Math.min(.25, P.chain * .025)), type: t, L }; P.aim = aim; P.vx = P.vy = 0; return true;
 }
 function finishDrill(d) {
   const i = d.ty * W + d.tx, t = d.type; tiles[i] = AIR; dug[i] = 1; dirty(d.tx, d.ty); burst(d.tx + .5, d.ty + .5, LAYERS[d.L].col, 10, 2.5);
   if (t === LAVA) { hurt(20 + d.L * 14, 'Lava'); say('Lava!', d.tx + .5, d.ty, '#ffb15a'); burst(d.tx + .5, d.ty + .5, ['#ff7a2a', '#ffd34a'], 26, 4, true); shake = .25; sfx.hit(); }
   if (t === GAS) { hurt(16 + d.L * 13, 'Gas pocket'); say('Methane pocket!', d.tx + .5, d.ty, '#d8ff8a'); burst(d.tx + .5, d.ty + .5, ['#d8ff8a', '#ffcf4a'], 34, 5, true); shake = .4; sfx.boom(); }
-  if (t > ORE) collect(ELS[t - ORE - 1], d.tx + .5, d.ty + .3);
+  if (t > ORE) collect(ELS[t - ORE - 1], d.tx + .5, d.ty + .3); else loot(t, d.tx + .5, d.ty + .5);
 }
+function loot(t, x, y) { const L = rowLayer(Math.floor(y)); if (t === CHEST) Mission.chest(L, x, y); if (t === RELIC) Mission.relic(L, x, y); }
+const CHAIN_TIME = 5; // seconds to find the next element
 function collect(e, x, y) {
   if (cargoCount() >= stat('cargo')) { once('Cargo bay is full. Go up and sell'); say('Lost ' + e.s, x, y, '#ffb0a0'); return; }
-  S.cargo[e.s] = (S.cargo[e.s] || 0) + 1; S.quiz = 1; say('+1 ' + e.name, x, y, e.col); burst(x, y, [e.col, '#fff'], 14, 3, true);
+  S.cargo[e.s] = (S.cargo[e.s] || 0) + 1; S.quiz = 1; say('+1 ' + e.name, x, y, e.col); burst(x, y, [e.col, '#fff'], 14 + Math.min(20, P.chain * 2), 3 + Math.min(3, P.chain * .3), true); rings.push({ x, y, t: 0, col: e.col });
+  P.chain = P.chainT > 0 ? P.chain + 1 : 1; P.chainT = CHAIN_TIME; Mission.track('el', 1, e.s); Mission.track('dig');
+  if (P.chain > 2) { const tip = Math.max(1, Math.round(e.val * Math.min(10, P.chain) * .08)); S.money += tip; S.chain = Math.max(S.chain, P.chain); Mission.track('chain', P.chain); tone(440 * 2 ** (Math.min(P.chain, 14) / 12), .2, 'triangle', .09, .1); }
   if (!S.seen[e.s]) { S.seen[e.s] = 1; sfx.find(); ui.found(e); } else { S.seen[e.s]++; sfx.ore(e.layer); }
 }
 function useItem(k) {
@@ -142,7 +167,7 @@ function useItem(k) {
   if (k === 'warp') { if (S.y < 0) return ui.toast('You are already at the surface'); burst(S.x, S.y, ['#8ff0ff', '#fff'], 40, 5, true); S.x = PAD; S.y = -HH; resetPod(); sfx.make(); }
   if (k === 'blast') {
     if (S.y < 0) return ui.toast('Go underground first'); const cx = Math.floor(S.x), cy = Math.floor(S.y); let n = 0; P.drill = null;
-    for (let y = cy - 1; y <= cy + 1; y++) for (let x = cx - 1; x <= cx + 1; x++) { const t = at(x, y); if (t === AIR || t === SLAB || t > ORE && full()) continue; tiles[y * W + x] = AIR; dug[y * W + x] = 1; dirty(x, y); burst(x + .5, y + .5, LAYERS[rowLayer(y)].col, 7, 4); if (t > ORE) collect(ELS[t - ORE - 1], x + .5, y + .5); n++; }
+    for (let y = cy - 1; y <= cy + 1; y++) for (let x = cx - 1; x <= cx + 1; x++) { const t = at(x, y); if (t === AIR || t === SLAB || t > ORE && full()) continue; tiles[y * W + x] = AIR; dug[y * W + x] = 1; dirty(x, y); burst(x + .5, y + .5, LAYERS[rowLayer(y)].col, 7, 4); if (t > ORE) collect(ELS[t - ORE - 1], x + .5, y + .5); else loot(t, x + .5, y + .5); n++; }
     burst(S.x, S.y, ['#ffcf4a', '#ff7a4a', '#fff'], 40, 7, true); shake = .5; sfx.boom();
   }
   S.items[k]--; save();
@@ -156,6 +181,7 @@ function step(dt) {
   time += dt; shake = Math.max(0, shake - dt); P.hurt = Math.max(0, P.hurt - dt);
   for (const p of parts) { if (p.smoke) { p.r += dt * .5; p.vx *= .97; } else { p.vy += 9 * dt; p.a += p.w * dt; } p.x += p.vx * dt; p.y += p.vy * dt; p.t -= dt; } parts = parts.filter(p => p.t > 0);
   for (const f of floats) { f.y -= .7 * dt; f.t -= dt; } floats = floats.filter(f => f.t > 0);
+  for (const r of rings) r.t += dt; rings = rings.filter(r => r.t < .5); S.tod = (S.tod + dt / 600) % 1; if (P.chain && (P.chainT -= dt) <= 0) P.chain = 0;
   if (P.dead) return void (P.dead = Math.max(.01, P.dead - dt));
   const top = stat('engine'), ix = input.x, iy = input.y; P.thrust = 0;
   if (P.drill) {
@@ -187,8 +213,9 @@ function step(dt) {
   P.tilt += (P.vx * .025 - P.tilt) * Math.min(1, dt * 8);
   const row = Math.floor(S.y); S.best = Math.max(S.best, row);
   if (row >= 0) {
+    if (row !== P.row) { P.row = row; Mission.track('depth', row * M_PER_ROW); }
     S.charge -= dt * (P.drill ? DRAIN.drill : P.thrust ? DRAIN.fly : Math.abs(P.vx) > .5 ? DRAIN.drive : DRAIN.idle); P.wasDown = true;
     const L = rowLayer(row), over = L - 1 - stat('cool'); P.heat = Math.max(0, over); if (over > 0) hurt(stat('hull') * .025 * over * dt, 'Heat');
     if (S.charge <= 0) { S.charge = 0; rescue('Empty battery'); }
-  } else { P.heat = 0; if (P.ground) { S.charge = Math.min(stat('battery'), S.charge + stat('battery') * dt * .9); if (P.wasDown) { P.wasDown = false; S.trips++; save(); ui.home(); } } }
+  } else { P.heat = 0; if (P.ground) { S.charge = Math.min(stat('battery'), S.charge + stat('battery') * dt * .9); if (P.wasDown) { P.wasDown = false; S.trips++; ui.saved(save()); ui.home(); } } }
 }

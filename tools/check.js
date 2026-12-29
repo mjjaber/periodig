@@ -3,8 +3,8 @@
 const fs = require('fs'), vm = require('vm'), path = require('path'), dir = path.join(__dirname, '..', 'js');
 const el = () => ({ getContext: () => ({}), addEventListener() {}, style: {} }), opened = [];
 const box = { console, Math, performance, setTimeout() {}, atob, btoa, matchMedia: () => ({ matches: false }), addEventListener() {}, document: { getElementById: el, createElement: el, addEventListener() {} }, localStorage: {}, opened };
-vm.createContext(box); vm.runInContext(['data', 'game', 'music'].map(f => fs.readFileSync(`${dir}/${f}.js`, 'utf8')).join('\n') + `
-;const ui = { toast() {}, found() {}, home() {}, hud() {}, rescued() {}, open(k) { opened.push(k); paused = true; } };
+vm.createContext(box); vm.runInContext(['data', 'mission', 'game', 'music'].map(f => fs.readFileSync(`${dir}/${f}.js`, 'utf8')).join('\n') + `
+;const ui = { toast() {}, found() {}, home() {}, hud() {}, saved() {}, relic() {}, rescued() {}, open(k) { opened.push(k); paused = true; } };
 function run(hz, secs, f) { let bad = 0, n = 0; const N = hz * secs; for (let i = 0; i < N; i++) { f && f(i / hz); let dt = 1 / hz * (.85 + Math.random() * .3); while (dt > 0) { const d = Math.min(dt, 1 / 60); step(d); dt -= d; } n++; if (!P.ground) bad++; } return bad / n; }
 globalThis.R = { newGame, run, load, saveText, set(x, y) { S.x = x; S.y = y; resetPod(); P.ground = true; }, P, input, S: () => S, at, tiles: () => tiles, dug: () => dug, ORE, stat, useItem, W, SLAB, SITES, HH, PAD, resume() { paused = false; } };`, box);
 const R = box.R, ok = (n, v, x = '') => { console.log((v ? 'pass ' : 'FAIL ') + n, x); if (!v) process.exitCode = 1; }; R.newGame();

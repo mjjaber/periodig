@@ -10,3 +10,7 @@ if [ -f p81.png ]; then U=""; for k in drill:10 battery:8 cool:9 cargo:8 hull:8 
 magick montage $U -background none -geometry 176x176+0+0 -tile 10x7 PNG32:../ups.png & magick montage $(for i in $(seq 0 81); do echo p$i.png; done) -background none -geometry 160x160+0+0 -tile 10x9 PNG32:../goods.png & wait
 magick ../ups.png -quality 84 $Q $O/ups.webp & magick ../goods.png -quality 84 $Q $O/goods.webp & wait; fi
 du -ch $O/*.webp | tail -1; ls $O | wc -l
+# mission pictures. mission.webp: row 0 treasures, row 1 crew, drone, chest, gift, station, rocket, row 2 rocket parts. decor.webp: row 0 floor, row 1 ceiling, one column for each layer
+if [ -f rk10.png ]; then magick rk?.png rk10.png -background none -layers flatten -resize 176x176 -gravity center -extent 176x176 rocket.png
+R() { for i in 0 1 2 3 4 5 6 7 8 9; do echo $1$i.png; done; }; magick montage $(R rl) fox.png bear.png rabbit.png cat.png drone.png chest.png gift.png station.png rocket.png null: $(R ri) -background none -geometry 176x176+0+0 -tile 10x3 PNG32:../mission.png; magick montage $(R df) $(R dc) -background none -geometry 160x160+0+0 -tile 10x2 PNG32:../decor.png
+magick ../mission.png -quality 84 $Q $O/mission.webp & magick ../decor.png -quality 80 $Q $O/decor.webp & magick station.png -quality 82 $Q $O/station.webp & wait; for i in 1 2 3 4 5 6 7 8 9 10; do magick rk$i.png -quality 82 $Q $O/rk$i.webp & done; wait; fi
