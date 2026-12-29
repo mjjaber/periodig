@@ -1,0 +1,9 @@
+SHOT pine
+SHOT bush
+SHOT grass
+SHOT street
+SHOT ridge0
+SHOT ridge2
+SHOT cloud1
+SHOT patch
+SHOT blast

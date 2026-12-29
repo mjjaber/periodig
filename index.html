@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Periodig</title>
+<meta name="claude:search" content="A mining game for phones and computers that teaches chemistry. You drive a red drill pod underground, dig up all 118 elements of the periodic table, sell them, upgrade the pod, and mix samples into real compounds in a lab. 3D-rendered sunset surface, detailed rock layers, glowing ores and original music. Similar to classic drill and dig arcade games.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1d6f8c">
+<meta name="description" content="Drill down, dig up all 118 elements and mix them into real compounds in the lab. Free, for phones and computers.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Periodig">
+<meta property="og:description" content="Drill down, dig up all 118 elements and mix them into real compounds in the lab. Free, for phones and computers.">
+<meta property="og:url" content="https://mjjaber.github.io/periodig/">
+<meta property="og:image" content="https://mjjaber.github.io/periodig/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="app.webmanifest">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Game view"></canvas>
+
+<header id="hud" hidden>
+  <div class="bars" role="button" aria-label="Show your cargo">
+    <div class="bar" id="bCharge"><i></i><span>Charge</span><b></b></div>
+    <div class="bar" id="bHull"><i></i><span>Hull</span><b></b></div>
+    <div class="bar" id="bCargo"><i></i><span>Cargo</span><b></b></div>
+  </div>
+  <div class="read"><strong id="money"></strong><span id="depth"></span><span id="zone"></span></div>
+  <div class="menu"><button id="mCodex" aria-label="Periodic table"></button><button id="mSet" aria-label="Settings"></button></div>
+</header>
+<div id="toasts" aria-live="polite"></div>
+<button id="card" hidden></button>
+<nav id="items" hidden aria-label="Items"></nav>
+<nav id="dock" hidden aria-label="Buildings"></nav>
+
+<main id="title">
+  <h1>Periodig</h1>
+  <p>Dig up all 118 elements. Mix them in the lab. Reach the core.</p>
+  <div><button id="play" class="go">Start digging</button><button id="again" hidden>New game</button></div>
+  <small>Drag anywhere to drive. Down digs, up flies. Best with sound on.</small>
+</main>
+
+<section id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sTitle">
+  <div class="panel">
+    <div class="head"><h2 id="sTitle"></h2><strong id="sMoney"></strong><button id="sClose" aria-label="Close"></button></div>
+    <div id="tabs" role="tablist"></div>
+    <div id="body"></div>
+  </div>
+</section>
+<div id="pop" hidden role="dialog" aria-modal="true"><div></div></div>
+
+<script src="js/data.js"></script>
+<script src="js/game.js"></script>
+<script src="js/draw.js"></script>
+<script src="js/input.js"></script>
+<script src="js/music.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

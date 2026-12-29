@@ -1,0 +1,6 @@
+art/out/
+art/*.png
+.claude/
+node_modules/
+__pycache__/
+art/*.txt
