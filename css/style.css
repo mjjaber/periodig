@@ -128,4 +128,4 @@ img.it{width:52px;height:52px;flex:none;filter:drop-shadow(0 3px 3px #0007)}
 @media(max-height:480px){#quest{top:8px;left:calc(180px + var(--l))}#toasts{top:90px}}
 .card.goal button{width:auto;flex:none;margin:0;min-height:46px;padding:0 16px}.rk .next{filter:brightness(0) invert(.72) sepia(1) hue-rotate(150deg) saturate(2.2)}
 .haul{grid-template-columns:repeat(auto-fill,minmax(76px,1fr))}
-@media(max-width:350px){#bars{width:136px}#pop h2{font-size:23px}#sheet h2{font-size:23px}}
+@media(max-width:350px){#hud .bars{width:120px}#hud #money{font-size:17px}#pop h2{font-size:23px}#sheet h2{font-size:23px}}
