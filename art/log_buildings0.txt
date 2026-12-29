@@ -1,2 +1,0 @@
-SHOT depot
-SHOT lab
