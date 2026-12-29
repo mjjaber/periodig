@@ -8,7 +8,7 @@ const mix = (hex, to, k) => { const f = h => [1, 3, 5].map(i => parseInt(h.slice
 const hash = (x, y, s = 0) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1274126177); h = Math.imul(h ^ h >>> 13, 1103515245); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
 
 /* ---------- pictures ---------- */
-const NAMES = ['ores', 'drills', 'pod0', 'pod1', 'pod2', 'pod3', 'depot', 'shop', 'lab', 'pad', 'door_sell', 'door_shop', 'door_lab', 'oak', 'pine', 'birch', 'bush', 'rocks', 'grass', 'fence', 'street', 'derrick', 'ridge0', 'ridge1', 'ridge2', 'cloud0', 'cloud1', 'cloud2', 'boulder0', 'boulder1', 'boulder2', 'station', 'mission', 'decor', ...PARTS.map((_, i) => 'rk' + (i + 1)), ...LAYERS.map(L => 'rock' + L.i)];
+const NAMES = ['ores', 'drills', 'pod0', 'pod1', 'pod2', 'pod3', 'depot', 'shop', 'lab', 'pad', 'door_sell', 'door_shop', 'door_lab', 'oak', 'pine', 'birch', 'bush', 'rocks', 'grass', 'fence', 'street', 'derrick', 'ridge0', 'ridge1', 'ridge2', 'cloud0', 'cloud1', 'cloud2', 'boulder0', 'boulder1', 'boulder2', 'station', 'mission', 'decor', 'ice0', 'ice1', 'ice2', 'hot0', 'hot1', ...PARTS.map((_, i) => 'rk' + (i + 1)), ...LAYERS.map(L => 'rock' + L.i)];
 const IMG = {}; let loaded = 0;
 const artReady = Promise.all(NAMES.map(n => new Promise(done => { const i = new Image(); let tries = 0; i.onload = () => { IMG[n] = i; loaded++; done(); }; i.onerror = () => { if (tries++ < 2) setTimeout(() => i.src = `img/${n}.webp?${tries}`, 700); else { loaded++; done(); } }; i.src = `img/${n}.webp`; }))).then(() => { makePatterns(); chunks.clear(); });
 function makePatterns() {
@@ -28,7 +28,7 @@ const glow = (x, y, r, col, a) => { g.globalAlpha = a; g.drawImage(dot(col), x -
 const rr = (x, y, w, h, r, c) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
 
 /* ---------- ground ---------- */
-const solid = (x, y) => y >= 0 && at(x, y) !== AIR && at(x, y) !== LAVA;
+const solid = (x, y) => y >= 0 && at(x, y) !== AIR && at(x, y) !== LAVA && at(x, y) !== ACID;
 /* Broken edge: how far the rock steps back at quarter q of an open side. Neighbours share the end points. */
 const step1 = (x, y, dir, q) => .015 + .1 * hash(dir ? x : x * 4 + q, dir ? y * 4 + q : y, dir + 3);
 function outline(p, x, y) {
@@ -64,6 +64,8 @@ function paint(cx, cy, old) { // old: repaint only the marked part of this pictu
   for (let y = Math.max(0, y0); y < y1; y++) for (let x = x0; x < x1; x++) {
     const t = at(x, y), X = x * T, Y = y * T; if (x < 0 || x >= W || y >= DEPTH) { q.fillStyle = 'rgba(6,10,14,.72)'; q.fillRect(X - .4, Y - .4, T + .8, T + .8); continue; }
     if (t === ROCK) { const b = IMG['boulder' + (hash(x, y) * 3 | 0)]; q.save(); q.shadowColor = '#000'; q.shadowBlur = T * .2 * DPR; if (b) q.drawImage(b, X - T * .06, Y - T * .06, T * 1.12, T * 1.12); q.restore(); }
+    else if (t === ICE) { const b = IMG['ice' + (hash(x, y) * 3 | 0)]; if (b) q.drawImage(b, X - T * .02, Y - T * .02, T * 1.04, T * 1.04); }
+    else if (t === HOT) { const b = IMG['hot' + (hash(x, y) * 2 | 0)]; q.save(); q.shadowColor = '#4a78ff'; q.shadowBlur = T * .35 * DPR; if (b) q.drawImage(b, X - T * .08, Y - T * .08, T * 1.16, T * 1.16); q.restore(); }
     else if (t === GAS) { q.save(); q.shadowColor = '#b8ff4a'; q.shadowBlur = T * .25 * DPR; q.strokeStyle = '#e2ffa0'; q.lineWidth = T * .05; q.lineJoin = 'round'; q.beginPath(); const h = i => hash(x, y, i) * .2 - .1; for (const [i, l] of [[[.25, .2], [.46, .42], [.4, .62], [.66, .84]], [[.46, .42], [.76, .3]], [[.4, .62], [.18, .7]]].entries()) l.forEach(([a, b], j) => q[j ? 'lineTo' : 'moveTo'](X + (a + h(i * 0 + a * 50 | 0)) * T, Y + (b + h(b * 50 | 0)) * T)); q.stroke(); q.stroke(); q.restore(); }
     else if (t === CHEST || t === RELIC) { q.save(); q.shadowColor = t === RELIC ? '#6ff' : '#ffc84a'; q.shadowBlur = T * .3 * DPR; const [c, r] = t === RELIC ? [rowLayer(y), 0] : [5, 1]; q.fillStyle = 'rgba(8,5,10,.6)'; q.beginPath(); q.arc(X + T / 2, Y + T / 2, T * .43, 0, 7); q.fill(); if (IMG.mission) q.drawImage(IMG.mission, c * 176, r * 176, 176, 176, X + T * .06, Y + T * .06, T * .88, T * .88); q.restore(); }
     else if (t === AIR && IMG.decor && !dug[y * W + x]) { const l = rowLayer(y), under = at(x, y + 1), low = solid(x, y + 1) && under !== CHEST && under !== RELIC, top = y > 0 && solid(x, y - 1); if (low && hash(x, y, 11) < .78) q.drawImage(IMG.decor, l * 160, 0, 160, 160, X, Y + T * .1, T, T * .94); if (top && hash(x, y, 12) < (low ? .35 : .72)) q.drawImage(IMG.decor, l * 160, 160, 160, 160, X, Y - T * .04, T, T * .94); }
@@ -181,6 +183,15 @@ function drawCut(d) {
   if (Math.random() < .3 && d.L + 1 - stat('drill') >= 0) burst(down ? S.x : x + .5, down ? S.y + .6 : S.y, ['#ffd86a', '#fff2b8'], 2, 3, true);
 }
 
+/* A pool of acid: a moving surface, light bands and rising bubbles. */
+function drawAcid(x, y, lamps) {
+  const X = x * T, Y = y * T, open = at(x, y - 1) === AIR, wave = i => open ? T * (.12 + .035 * Math.sin(time * 2.2 + (x + i / 6) * 3.1)) : 0; g.beginPath(); g.moveTo(X - .5, Y + T + .5); for (let i = 0; i <= 6; i++) g.lineTo(X + T * i / 6 + (i === 6 ? .5 : i ? 0 : -.5), Y + wave(i)); g.lineTo(X + T + .5, Y + T + .5);
+  const k = g.createLinearGradient(0, Y, 0, Y + T); if (open) { k.addColorStop(0, '#d6ff4a'); k.addColorStop(.35, '#93d81a'); k.addColorStop(1, '#5fa80f'); } else { k.addColorStop(0, '#5fa80f'); k.addColorStop(1, '#2f6a0c'); } g.fillStyle = k; g.fill();
+  if (open) { g.strokeStyle = '#f4ffc0'; g.lineWidth = T * .05; g.beginPath(); for (let i = 0; i <= 6; i++) g[i ? 'lineTo' : 'moveTo'](X + T * i / 6, Y + wave(i)); g.stroke(); }
+  for (let i = 0; i < 3; i++) { const m = (time * (.25 + hash(x, i, 4) * .3) + hash(x, y, i)) % 1; g.globalAlpha = Math.sin(m * Math.PI) * .8; g.strokeStyle = '#efffb0'; g.lineWidth = 1.5; g.beginPath(); g.arc(X + T * (.2 + hash(x, y, i + 9) * .6), Y + T * (.95 - m * .75), T * (.03 + .05 * hash(i, x, 2)), 0, 7); g.stroke(); } g.globalAlpha = 1;
+  if (open) lamps.push([x + .5, y + .3, 1.6, '#a8ff2a', .26 + Math.sin(time * 1.8 + x) * .05]);
+}
+
 /* ---------- frame ---------- */
 const CAVE_LIGHT = [null, '#ff9a4a', null, '#4ab8ff', '#b060ff', '#ff8ad0', '#ff7a2a', '#7dff5a', '#7aa8ff', '#ffc94a'];
 const AIRS = [['#ffe2b0', .25], ['#ffc09a', .25], ['#fff0cc', .3], ['#bfe4ff', .3], ['#ffb0ff', .55], ['#ffd0cc', .3], ['#ff7a2a', .95], ['#a8ff5a', .85], ['#cfe0ff', .9], ['#ffd86a', 1]], SHADE = ['8,8,14', '12,6,10', '14,12,12', '4,10,20', '12,4,20', '14,6,14', '14,4,4', '3,12,6', '3,6,24', '22,8,2'];
@@ -196,6 +207,9 @@ function draw() {
     const t = at(x, y); if (t === CHEST || t === RELIC) { const c = t === RELIC ? '#7af4ff' : '#ffd050', s = .5 + .5 * Math.sin(time * 2.6 + x); lamps.push([x + .5, y + .5, 1.5 + s * .4, c, .34 + s * .14]); const q = (time * .8 + x * .3) % 1.6; if (q < .5) lamps.push([x + .25 + hash(x, Math.floor(time * .8 + x * .3), 6) * .5, y + .25, 0, '#fff', Math.sin(q / .5 * Math.PI)]); }
     else if (t === AIR) { if (!dug[y * W + x] && y > 0) { const l = rowLayer(y), c = CAVE_LIGHT[l]; if (c && (solid(x, y + 1) || solid(x, y - 1)) && hash(x, y, 11) < .78) lamps.push([x + .5, y + .5, 1.3, c, .2 + .05 * Math.sin(time * 1.4 + x * 2)]); } }
     else if (t === LAVA) { const X = x * T, Y = y * T, s = Math.sin(time * 2 + x * 1.7 + y); g.save(); const p = new Path2D(); p.roundRect(X + 1, Y + 1, T - 2, T - 2, T * .2); g.clip(p); const im = IMG.rock9; if (im) g.drawImage(im, 60 + 40 * Math.sin(time * .3 + x), 200 + 60 * Math.cos(time * .23 + y), 260, 260, X, Y, T, T); g.globalCompositeOperation = 'multiply'; g.fillStyle = '#ff8a48'; g.fillRect(X, Y, T, T); g.globalCompositeOperation = 'lighter'; glow(X + T * (.5 + s * .2), Y + T * .55, T * .7, '#ff7a1e', .6); g.fillStyle = '#fff0a0'; for (let i = 0; i < 3; i++) { const m = (time * .4 + i * .37 + x * .3) % 1; g.globalAlpha = 1 - m; g.beginPath(); g.arc(X + T * (.25 + i * .25), Y + T * (.9 - m * .7), T * .05 * (1 + m), 0, 7); g.fill(); } g.restore(); lamps.push([x + .5, y + .5, 2, '#ff7a2a', .4]); }
+    else if (t === ICE) { const q = (time * .5 + hash(x, y, 5) * 5) % 5; if (q < .5) lamps.push([x + .25 + hash(x, y, 6) * .5, y + .25 + hash(x, y, 7) * .4, 0, '#fff', Math.sin(q / .5 * Math.PI)]); if ((x + y) % 2) lamps.push([x + .5, y + .5, 1.1, '#8fd8ff', .16]); }
+    else if (t === HOT) lamps.push([x + .5, y + .5, 2.2 + Math.sin(time * 3 + x) * .2, '#4a78ff', .5 + Math.sin(time * 5 + y) * .08]);
+    else if (t === ACID) drawAcid(x, y, lamps);
     else if (t > ORE) { const e = ELS[t - ORE - 1]; if (e.hot || e.z > 92) lamps.push([x + .5, y + .5, 1.25, e.col, .3 + Math.sin(time * 2.4 + x + y) * .08]); else if (e.state === 'gas') lamps.push([x + .5, y + .5, .8, e.col, .12]); const q = (time * .35 + hash(x, y, 5) * 6) % 6; if (q < .3) lamps.push([x + .3 + hash(x, y, 6) * .4, y + .25 + hash(x, y, 7) * .3, 0, '#fff', Math.sin(q / .3 * Math.PI)]); }
     else if (t === GAS) lamps.push([x + .5, y + .5, .9, '#a8ff3a', .2 + Math.sin(time * 3 + x) * .07]);
   }
@@ -220,6 +234,7 @@ function draw() {
   g.setTransform(DPR, 0, 0, DPR, 0, 0); if (P.chain > 1 && !paused) { const y = VH * .27, w = 120, k = P.chainT / CHAIN_TIME, s = 1 + Math.max(0, k - .9) * 3; g.save(); g.translate(VW / 2, y); g.scale(s, s); g.font = `900 ${20 + Math.min(14, P.chain * 1.5)}px Rubik, system-ui, sans-serif`; g.lineWidth = 6; g.strokeStyle = '#2a1206'; g.strokeText('Chain ×' + P.chain, 0, 0); g.fillStyle = P.chain > 9 ? '#ff8aff' : P.chain > 5 ? '#ff9a3a' : '#ffe27a'; g.fillText('Chain ×' + P.chain, 0, 0); g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(-w / 2, 22, w, 6); g.fillStyle = '#ffd23a'; g.fillRect(-w / 2, 22, w * k, 6); g.restore(); }
   const vg = g.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * .5, VW / 2, VH / 2, Math.hypot(VW, VH) * .56); vg.addColorStop(0, 'rgba(0,0,10,0)'); vg.addColorStop(1, 'rgba(0,0,10,.38)'); g.fillStyle = vg; g.fillRect(0, 0, VW, VH);
   if (P.heat > 0 || P.hurt > 0) { const v = g.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * .35, VW / 2, VH / 2, Math.max(VW, VH) * .65); v.addColorStop(0, 'rgba(255,70,20,0)'); v.addColorStop(1, `rgba(255,70,20,${clamp(P.heat * .15 + .2 + P.hurt + Math.sin(time * 5) * .06, 0, .7)})`); g.fillStyle = v; g.fillRect(0, 0, VW, VH); }
+  if (P.rad > 0) { const v = g.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * .35, VW / 2, VH / 2, Math.max(VW, VH) * .6); v.addColorStop(0, 'rgba(70,110,255,0)'); v.addColorStop(1, `rgba(70,110,255,${.25 + P.rad * .35})`); g.fillStyle = v; g.fillRect(0, 0, VW, VH); if (!calm) { g.fillStyle = 'rgba(210,225,255,.7)'; for (let i = 0; i < P.rad * 40; i++) g.fillRect(Math.random() * VW, Math.random() * VH, 2, 2); } }
   if (stick.on) { g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 2; g.fillStyle = 'rgba(255,255,255,.1)'; g.beginPath(); g.arc(stick.x, stick.y, 48, 0, 7); g.fill(); g.stroke(); g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.arc(stick.x + stick.dx * 48, stick.y + stick.dy * 48, 21, 0, 7); g.fill(); }
 }
 

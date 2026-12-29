@@ -26,7 +26,7 @@ const ui = (() => {
   let view = null, tab = 'mix', btab = 'rocket', mix = {}, collide = false, quiz = null, guide = null, cardTimer, hudWas = '';
   const show = (el, on) => { $(el).hidden = !on; };
   function toast(t) { const d = document.createElement('div'); d.textContent = t; const box = $('#toasts'); if (box.children.length > 1) box.firstChild.remove(); box.append(d); setTimeout(() => d.remove(), 2600); }
-  function pop(html, label = 'Continue', then) { $('#pop>div').innerHTML = html + `<button class="go" data-ok>${label}</button>`; show('#pop', true); paused = true; stick.on = false; $('#pop [data-ok]').onclick = () => { unpop(); then && then(); }; $('#pop [data-ok]').focus({ preventScroll: true }); }
+  function pop(html, label = 'Continue', then) { $('#pop>div').onclick = null; $('#pop>div').innerHTML = html + `<button class="go" data-ok>${label}</button>`; show('#pop', true); paused = true; stick.on = false; $('#pop [data-ok]').onclick = () => { unpop(); then && then(); }; $('#pop [data-ok]').focus({ preventScroll: true }); }
   function unpop() { show('#pop', false); paused = !!view || !!scene || !$('#title').hidden; }
   function close() { if (!$('#pop').hidden) return unpop(); if (!view) return; view = null; guide = null; mix = {}; show('#sheet', false); paused = !!scene || !$('#title').hidden; saved(save(), true); }
   function open(v) { if (view && v !== view) $('#body').scrollTop = 0; view = v; paused = true; stick.on = false; for (const k in keys) keys[k] = false; show('#sheet', true); $('#card').hidden = true; render(); $('#body').scrollTop = 0; sfx.tap(); if (v === 'lab' && !S.tut) { ACT.tutorial(); render(); } }
@@ -44,11 +44,26 @@ const ui = (() => {
   /* A treasure was found. */
   function relic(i) { save(); setTimeout(() => pop(`<div class="top">${mis(i, 0, 120)}<div><h2>${RELICS[i][0]}</h2><span>Treasure ${Mission.relicCount()} of 10</span></div></div><p>${RELICS[i][1]}</p><p>It goes on show at the base. Visitors make everything you sell worth <b>${Math.round(RELIC_BONUS * 100)}% more</b>. Your bonus is now ${Math.round(RELIC_BONUS * 100 * Mission.relicCount())}%.</p>`, 'Keep digging'), 650); }
 
+  /* ----- mine hazards: a button appears beside one. The first time, the player picks a product. After that, one tap is enough. ----- */
+  const hz = (h, n = 58) => `<span class="pic" style="width:${n}px;height:${n}px;background:url(img/hazard.webp) ${HAZ[h].i / 4 * 100}% 0/500% 100%"></span>`, cures = h => Object.keys(HAZ[h].cure);
+  let fixWas = ''; function fixButton() {
+    const n = P.dead || view ? null : Hazards.near, k = n && Hazards.ready(n.h), key = n ? n.h + k + (S.made[k] || 0) : ''; if (key === fixWas) return; fixWas = key; show('#fix', !!n); if (!n) return;
+    $('#fix').innerHTML = hz(n.h, 44) + `<span><b>${HAZ[n.h].name}</b>${k ? `Use ${low(REC[k])} (${S.made[k]})` : 'Pick a lab product'}</span>` + (k ? pic(REC[k], 40) : '');
+  }
+  function cleared(r) { fixWas = 'x'; if (!r.first) return; pop(`<div class="top">${hz(r.h, 84)}${pic(REC[r.k], 84)}<div><h2>It works!</h2><span>${REC[r.k].name}</span></div></div><p>${HAZ[r.h].cure[r.k]}</p><p>Dr. Quill pays <b>${money(r.pay)}</b> for this field test. You have done ${Hazards.count()} of ${TESTS.length}.</p>${r.h === 'ice' || r.h === 'acid' ? '<p>Look at what it was hiding.</p>' : ''}`, 'Keep digging'); }
+  function fix() {
+    const n = Hazards.near; if (paused || P.dead || !n) return; const k = Hazards.ready(n.h); if (k) { const r = Hazards.use(k); return r && cleared(r); }
+    const h = n.h, H = HAZ[h], have = RECIPES.filter(r => S.made[r.key] > 0), draw = msg => {
+      pop(`<div class="top">${hz(h, 84)}<div><h2>${H.name}</h2><span>${H.what}</span></div></div><p><b>${H.ask}</b></p>${msg ? `<p class="msg">${msg}</p>` : ''}${have.length ? `<div class="kit">${have.map(r => `<button data-use="${r.key}">${pic(r, 52)}<b>${r.name}</b><small>${S.made[r.key]} left</small></button>`).join('')}</div>` : '<p>You have no lab products yet. Make some, and the pod always carries them.</p>'}<button data-tell>Ask Dr. Quill</button>`, 'Go back');
+      $('#pop>div').onclick = e => { const u = e.target.closest('[data-use]'); if (e.target.closest('[data-tell]')) { const r = REC[cures(h).sort((a, b) => !!S.made[b] - !!S.made[a] || REC[a].val - REC[b].val)[0]]; $('#pop>div').onclick = null; return draw(`Dr. Quill says: “Try ${low(r)}. ${S.made[r.key] ? 'You have some with you.' : `You can make it in the lab from ${names(r.comp)}.`}”`); } if (!u) return; $('#pop>div').onclick = null; const r = Hazards.use(u.dataset.use); unpop(); if (r) cleared(r); else { sfx.bad(); fix2(`${REC[u.dataset.use].name} does not do the job here. You keep it. Try another one.`); } };
+    }, fix2 = draw; draw('');
+  }
+
   /* ----- heads-up display ----- */
   let landed = -9; const settled = () => { if (atSurface()) landed = time; return S.y < 0 && !P.dead && time - landed < .35; }; // no flicker on small bumps
   let questAt = 0, questWas = ''; function quest() { const [a, b] = Mission.next(), n = Mission.claimable() + (Mission.giftReady() && S.trips ? 1 : 0), key = a + b + n + S.parts; if (key === questWas) return; questWas = key; $('#quest').innerHTML = `${S.parts < 10 ? mis(S.parts, 2, 38) : mis(8, 1, 38)}<span><b>${a}</b>${b}</span>${n ? `<i>${n}</i>` : ''}`; }
   function hud() {
-    if (!S.started || !$('#title').hidden) return; if (time > questAt || time < questAt - 1) { questAt = time + .4; quest(); } const L = LAYERS[rowLayer(S.y)], surf = settled(), ch = S.charge / stat('battery'), hu = S.hull / stat('hull'), n = cargoCount();
+    if (!S.started || !$('#title').hidden) return; fixButton(); if (time > questAt || time < questAt - 1) { questAt = time + .4; quest(); } const L = LAYERS[rowLayer(S.y)], surf = settled(), ch = S.charge / stat('battery'), hu = S.hull / stat('hull'), n = cargoCount();
     const key = [ch * 100 | 0, Math.ceil(S.hull), n, S.money, S.y * M_PER_ROW | 0, surf, Object.values(S.items), S.job, S.quiz, stat('cargo'), S.parts, S.launched, S.c0 + S.c1 + S.c2, S.g0 + S.g1 + S.g2].join(); if (key === hudWas) return; hudWas = key;
     const bar = (id, k, t, low) => { const b = $(id); b.children[0].style.transform = `scaleX(${clamp(k, 0, 1)})`; b.children[2].textContent = t; b.classList.toggle('low', low); };
     $('#bCargo').classList.toggle('full', full());
@@ -62,7 +77,7 @@ const ui = (() => {
     if (Object.keys(S.seen).length === 118 && !S.won) { S.won = 1; setTimeout(() => pop('<h2>All 118 elements</h2><p>You have filled the entire periodic table. No laboratory on Earth has ever held them all at once.</p><p>You can keep digging and finish the recipe book.</p>'), 900); }
   }
   function home() { const j = JOBS[S.job]; if (S.trips === 1 && cargoCount()) toast('Welcome back. Sell your samples, or mix them in the lab'); else if (j && ready()) toast('Your lab job is ready to deliver'); }
-  const rescued = (why, lost, fee) => pop(`<h2>${why === 'Empty battery' ? 'Out of charge' : 'Pod wrecked'}</h2><p>${{ 'Empty battery': 'Start back up at about 40% charge. A bigger battery helps too.', Heat: 'Deep rock is too hot for your heat shield. Upgrade it before you go back.', Lava: 'Lava glows. Go around it.', 'Gas pocket': 'Look for a thin green crack in the rock. It marks methane.', 'Hard landing': 'Fly up briefly before you land to slow your fall.' }[why] || ''}</p><p>A drone brought you home. You lost ${lost} sample${lost === 1 ? '' : 's'}${fee ? ' and a ' + money(fee) + ' fee' : ''}. Items in lab storage are safe.</p>`, 'Try again');
+  const rescued = (why, lost, fee) => pop(`<h2>${why === 'Empty battery' ? 'Out of charge' : 'Pod wrecked'}</h2><p>${{ 'Empty battery': 'Start back up at about 40% charge. A bigger battery helps too.', Heat: 'Deep rock is too hot for your heat shield. Upgrade it before you go back.', Lava: 'Lava glows. Go around it.', 'Gas pocket': 'Look for a thin green crack in the rock. It marks methane.', Acid: 'Do not park on a pool. A base cancels the acid.', Radiation: 'Hot rock glows blue. Stay three tiles away, or shield it with a lab product.', 'Hard landing': 'Fly up briefly before you land to slow your fall.' }[why] || ''}</p><p>A drone brought you home. You lost ${lost} sample${lost === 1 ? '' : 's'}${fee ? ' and a ' + money(fee) + ' fee' : ''}. Items in lab storage are safe.</p>`, 'Try again');
 
   /* ----- sheets ----- */
   const TITLES = { cargo: 'Your cargo', sell: 'Depot', shop: 'Workshop', lab: 'Lab', codex: 'Periodic table', set: 'Settings', base: 'Rocket base', games: 'My games' };
@@ -127,9 +142,10 @@ const ui = (() => {
     return Object.entries(r.comp).map(([s, n], i) => `${EL[s].name} is ${sign(q.pick[i])}${n > 1 ? `, and ${n} of them make ${sign(q.pick[i] * n)}` : ''}.`).join(' ') + ' Together that is zero, so the charges cancel.';
   }
   const needs = r => pop(`<div class="top">${pic(r, 92)}<div><h2>${r.name}</h2><span>You need ${names(r.comp)}</span></div></div>${Object.entries(r.comp).map(([s, n]) => { const k = own(s), e = EL[s]; return `<div class="have">${S.seen[s] ? gem(e, 46) : sq(e, 's')}<div><b>${e.name}: ${Math.min(k, n)} of ${n}</b><span>${k >= n ? 'You have enough' : 'Dig in the ' + LAYERS[e.layer].name.toLowerCase()}</span></div><b class="${k >= n ? 'ok' : 'no'}">${k >= n ? '✓' : '+' + (n - k)}</b></div>`; }).join('')}<p>When you have everything, open the lab and press Make.</p>`, 'Got it');
+  const kitCard = () => `<section class="card"><h3>Field tests: ${Hazards.count()} of ${TESTS.length}</h3><p class="soft">Lab products clear hazards in the mine. Dr. Quill pays for every new pair that works.</p>${HAZ_KEYS.map(h => { const seen = S.met2 >> HAZ[h].i & 1; return `<div class="row"><span class="${seen ? '' : 'unknown'}">${hz(h, 52)}</span><div><strong>${seen ? HAZ[h].name : 'Not found yet'}</strong><span class="soft">${seen ? HAZ[h].ask : 'It is somewhere in the rock'}</span><span class="tests">${seen ? cures(h).map(k => Hazards.tested(h, k) ? pic(REC[k], 34) : '<i>?</i>').join('') : ''}</span></div></div>`; }).join('')}</section>`;
   function bookView() {
     const open = RECIPES.filter(r => S.known[r.key] || Object.keys(r.comp).every(s => S.seen[s])), known = open.filter(r => S.known[r.key]), clues = open.filter(r => !S.known[r.key]), rest = RECIPES.length - open.length;
-    return `<p class="soft">${known.length} of ${RECIPES.length} recipes known. A clue appears once you have found every element in it.</p>` + (clues.length ? '<h3>Clues</h3>' + clues.map(recipeRow).join('') : '') + (known.length ? '<h3>Known</h3>' + known.map(recipeRow).join('') : '') + (rest ? `<p class="soft">${rest} more clues need elements you have not found.</p>` : '');
+    return kitCard() + `<p class="soft">${known.length} of ${RECIPES.length} recipes known. A clue appears once you have found every element in it.</p>` + (clues.length ? '<h3>Clues</h3>' + clues.map(recipeRow).join('') : '') + (known.length ? '<h3>Known</h3>' + known.map(recipeRow).join('') : '') + (rest ? `<p class="soft">${rest} more clues need elements you have not found.</p>` : '');
   }
   /* Tries every common charge for each element and reports the combination nearest to zero. */
   function charges(c) {
@@ -157,9 +173,10 @@ const ui = (() => {
   function make(r, n = 1) {
     for (const [s, k] of Object.entries(r.comp)) take(s, k * n); S.made[r.key] = (S.made[r.key] || 0) + n; const first = !S.known[r.key]; S.known[r.key] = 1; Mission.track('make', n); sfx.make(); let bonus = 0; if (first) { bonus = Math.round(r.val * .5); S.money += bonus; } save(); render();
     if (!first) return toast(`Made ${n} × ${r.name}`); const uses = Object.values(UPGRADES).flatMap(u => u.lv.filter(l => l[3] === r.key).map(l => `${u.name.toLowerCase()} upgrade ${l[0]}`));
-    pop(`<div class="top">${pic(r, 110)}<div><h2>${r.name}</h2><b>${r.html}</b></div></div>${atomsHtml(r.comp)}<p>${r.fact}</p><p><b>${BONDS[r.bond][0]}.</b> ${BONDS[r.bond][1]}</p><p>Raw samples: ${money(r.raw)}. Sells for <b>${money(worth(r.val))}</b>. Discovery bonus: ${money(bonus)}.</p>${uses.length ? `<p>Needed for the ${uses.join(' and ')}.</p>` : ''}${forRocket(r.key)}${uses.length || forRocket(r.key) ? '' : '<p>Sell it at the depot.</p>'}`, 'Add to storage');
+    pop(`<div class="top">${pic(r, 110)}<div><h2>${r.name}</h2><b>${r.html}</b></div></div>${atomsHtml(r.comp)}<p>${r.fact}</p><p><b>${BONDS[r.bond][0]}.</b> ${BONDS[r.bond][1]}</p><p>Raw samples: ${money(r.raw)}. Sells for <b>${money(worth(r.val))}</b>. Discovery bonus: ${money(bonus)}.</p>${uses.length ? `<p>Needed for the ${uses.join(' and ')}.</p>` : ''}${forRocket(r.key)}${forMine(r.key)}${uses.length || forRocket(r.key) || forMine(r.key) ? '' : '<p>Sell it at the depot.</p>'}`, 'Add to storage');
   }
   const forRocket = k => { const i = PARTS.findIndex((p, i) => i >= S.parts && p.need.some(n => n[0] === k)); return i < 0 ? '' : `<p><b>Keep it for the rocket:</b> ${PARTS[i].name.toLowerCase()}.</p>`; };
+  const forMine = k => { const h = Hazards.forProduct(k); return h.length ? `<p><b>Useful in the mine:</b> ${h.map(h => Hazards.tested(h, k) ? `it clears ${HAZ[h].name.toLowerCase()}s`.replace('lavas', 'lava') : 'it can clear a hazard. Test it down there').join(', ')}.</p>` : ''; };
   /* A failed mix costs nothing and explains the chemistry. */
   function why() {
     const k = Object.keys(mix), near = RECIPES.find(r => Object.keys(r.comp).length === k.length && k.every(s => r.comp[s])); if (near) return `Right elements, wrong amounts. ${near.clue}`;
@@ -261,9 +278,9 @@ const ui = (() => {
   $('#mCodex').innerHTML = icon('codex'); $('#mSet').innerHTML = icon('set'); $('#sClose').innerHTML = icon('close'); $('#mCodex').onclick = () => open('codex'); $('#mSet').onclick = () => open('set'); $('#sClose').onclick = close;
   $('#items').innerHTML = Object.entries(ITEMS).map(([k, i]) => `<button data-i="${k}" aria-label="${i.name}: ${i.what}"><img src="img/${k}.webp" alt=""><b></b></button>`).join(''); $('#items').onclick = e => { const b = e.target.closest('[data-i]'); wakeSound(); if (b) { useItem(b.dataset.i); b.blur(); } };
   $('#dock').innerHTML = [['sell', 'Depot'], ['shop', 'Workshop'], ['lab', 'Lab'], ['base', 'Rocket']].map(([k, n]) => `<button data-o="${k}">${icon(k)}${n}</button>`).join(''); $('#dock').onclick = e => { const b = e.target.closest('[data-o]'); wakeSound(); if (b) open(b.dataset.o); };
-  $('#play').onclick = () => begin(!S.started); $('#again').onclick = () => open('games'); $('#quest').onclick = () => { wakeSound(); if (!P.dead && !view) { btab = S.parts > 9 && S.launched || Mission.claimable() && !Mission.partReady() ? 'today' : 'rocket'; open('base'); } };
+  $('#play').onclick = () => begin(!S.started); $('#again').onclick = () => open('games'); $('#fix').onclick = () => { wakeSound(); fix(); $('#fix').blur(); }; $('#quest').onclick = () => { wakeSound(); if (!P.dead && !view) { btab = S.parts > 9 && S.launched || Mission.claimable() && !Mission.partReady() ? 'today' : 'rocket'; open('base'); } };
   const play = $('#play'), label = () => { play.textContent = S.started ? 'Continue' : 'Start digging'; show('#again', S.started || [1, 2, 3].some(peek)); }; play.disabled = true; const tick = setInterval(() => play.textContent = `Loading ${Math.round(loaded / NAMES.length * 100)}%`, 80); artReady.then(() => { for (const n of ['ups', 'goods']) new Image().src = `img/${n}.webp`; clearInterval(tick); play.disabled = false; label(); });
-  return { welcome, saved, relic, toast, found, rescued, open, close, hud, home, boot() {} };
+  return { fix, welcome, saved, relic, toast, found, rescued, open, close, hud, home, boot() {} };
 })();
 
 function useSlot(n) { slot = n; try { localStorage.setItem('periodig-slot', n); } catch (e) { /* no storage */ } }

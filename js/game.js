@@ -1,7 +1,7 @@
 'use strict';
 /* World, physics and sound effects. Units are tiles and seconds. Row 0 is the first row of ground. */
 const W = 56, H = DEPTH + 3, HW = .37, HH = .42;
-const AIR = 0, DIRT = 1, ROCK = 2, LAVA = 3, GAS = 4, SLAB = 5, CHEST = 6, RELIC = 7, ORE = 10; // ORE + atomic number
+const AIR = 0, DIRT = 1, ROCK = 2, LAVA = 3, GAS = 4, SLAB = 5, CHEST = 6, RELIC = 7, ICE = 8, ACID = 9, HOT = 10, ORE = 10; // ORE + atomic number
 const SITES = [{ id: 'sell', x: 17, w: 4, door: 1.35, half: .55 }, { id: 'shop', x: 22, w: 4, door: 1.75, half: .65 }, { id: 'lab', x: 34, w: 4.9, door: 2.1, half: .55 }, { id: 'base', x: 43.2, w: 4.9, door: 2.1, half: .6 }];
 const PAD = 27.5, ROCKET = 45.65, SLOTS = 3, keyOf = n => 'periodig-save-' + n; // slot 1 keeps the name that older versions used
 let slot = 1;
@@ -13,7 +13,7 @@ let S, tiles, dug;
 const fresh = () => ({ v: 1, seed: Math.random() * 1e9 | 0, money: 0, up: { drill: 0, battery: 0, cool: 0, cargo: 0, hull: 0, engine: 0, lamp: 0 },
   items: { patch: 1, cell: 1, blast: 1, warp: 0 }, cargo: {}, store: {}, made: {}, seen: {}, known: {}, job: 0, collider: 0, best: 0, trips: 0,
   quiz: 0, quizRight: 0, tut: 0, charge: 100, hull: 100, x: PAD, y: -HH, mute: 0, quiet: 0, won: 0, started: 0,
-  parts: 0, launched: 0, met: 0, relics: 0, paint: 0, tod: .5, seenAt: 0, day: 0, dl: 0, g0: 0, g1: 0, g2: 0, c0: 0, c1: 0, c2: 0, cb: 0, gday: 0, gifts: 0, chain: 0 });
+  parts: 0, launched: 0, met: 0, relics: 0, paint: 0, tod: .5, seenAt: 0, day: 0, dl: 0, g0: 0, g1: 0, g2: 0, c0: 0, c1: 0, c2: 0, cb: 0, gday: 0, gifts: 0, chain: 0, tests: 0, met2: 0 });
 const stat = k => UPGRADES[k].lv[S.up[k]][2];
 const full = () => cargoCount() >= stat('cargo');
 const cargoCount = () => Object.values(S.cargo).reduce((a, b) => a + b, 0);
@@ -47,7 +47,7 @@ function buildWorld() {
   }
   // a friendly first shaft beside the pad and one left of the base
   for (const [x, y, s] of [[14, 1, 'H'], [14, 2, 'H'], [14, 3, 'O'], [15, 3, 'Fe'], [30, 1, 'O'], [30, 2, 'H'], [30, 3, 'H'], [31, 3, 'Na'], [29, 3, 'Cl'], [31, 1, 'C']]) put(x, y, ORE + EL[s].z);
-  caves(); pour(); relics(); chunks.clear();
+  caves(); Hazards.build(); pour(); relics(); chunks.clear();
 }
 /* Two caves in each layer, one with a treasure and one with a chest, and a few loose chests. Made after everything else, so older saves keep their veins. */
 let relicAt = [];
@@ -83,7 +83,7 @@ function load(text) {
   for (const k in n.items) n.items[k] = num(d.items[k] ?? 0, 0, 999) | 0;
   for (const g of ['cargo', 'store', 'seen']) for (const k in d[g]) if (EL[k]) n[g][k] = num(d[g][k], 0, 1e6) | 0;
   for (const g of ['made', 'known']) for (const k in d[g]) if (REC[k]) n[g][k] = num(d[g][k], 0, 1e6) | 0;
-  n.job = clamp(n.job | 0, 0, JOBS.length); n.parts = clamp(n.parts | 0, 0, PARTS.length); n.relics &= 1023; n.paint = clamp(n.paint | 0, 0, n.parts); n.dl = clamp(n.dl | 0, 0, 9); n.tod = clamp(n.tod, 0, 1); n.seed |= 0; const bits = atob(String(d.dug || '')) && d.dug;
+  n.job = clamp(n.job | 0, 0, JOBS.length); n.parts = clamp(n.parts | 0, 0, PARTS.length); n.relics &= 1023; n.tests = Math.max(0, n.tests | 0); n.met2 = Math.max(0, n.met2 | 0); n.paint = clamp(n.paint | 0, 0, n.parts); n.dl = clamp(n.dl | 0, 0, 9); n.tod = clamp(n.tod, 0, 1); n.seed |= 0; const bits = atob(String(d.dug || '')) && d.dug;
   S = n; buildWorld(); if (bits) unpack(bits);
   S.x = clamp(S.x, HW, W - HW); S.y = clamp(S.y, -12, DEPTH - HH); S.hull = clamp(S.hull, 1, stat('hull')); S.charge = clamp(S.charge, 0, stat('battery'));
   if (boxHits(S.x, S.y)) { S.x = PAD; S.y = -HH; }
@@ -122,7 +122,7 @@ const sfx = {
 /* ---------- pod ---------- */
 const P = { vx: 0, vy: 0, face: 1, aim: 'down', drill: null, ground: true, thrust: 0, spin: 0, tilt: 0, hurt: 0, dead: 0, heat: 0, ext: 0, inside: null, chain: 0, chainT: 0 };
 const input = { x: 0, y: 0 }; const cam = { x: PAD, y: -2, snap: true }; let paused = true, time = 0, shake = 0, parts = [], floats = [], rings = [], hintAt = 0;
-function resetPod() { Object.assign(P, { vx: 0, vy: 0, drill: null, dead: 0, heat: 0, chain: 0, chainT: 0 }); parts = []; floats = []; rings = []; cam.snap = true; }
+function resetPod() { Object.assign(P, { vx: 0, vy: 0, drill: null, dead: 0, heat: 0, chain: 0, chainT: 0, rad: 0 }); parts = []; floats = []; rings = []; cam.snap = true; }
 function boxHits(x, y) { for (let j = Math.floor(y - HH + .001); j <= Math.floor(y + HH - .001); j++) for (let i = Math.floor(x - HW); i <= Math.floor(x + HW - .0001); i++) if (at(i, j) !== AIR) return true; return false; }
 const atSurface = () => S.y < 0 && P.ground && !P.dead;
 function hurt(n, why) { if (P.dead || n <= 0) return; S.hull -= n; P.hurt = .3; P.why = why; if (S.hull <= 0) { S.hull = 0; rescue(why); } }
@@ -141,6 +141,9 @@ function startDrill(tx, ty, aim) {
   const t = at(tx, ty), L = rowLayer(ty); if (t === AIR) return false;
   if (t === SLAB) { once(ty >= DEPTH ? 'You reached the bottom of the core' : ty < 1 ? 'Concrete. Move away from the buildings to dig' : 'The mine ends here'); return false; }
   if (t === ROCK) { once('Boulder. Use a blast charge or go around'); return false; }
+  if (t === ICE) { once('The drill slips on ice. A lab product can melt it'); return false; }
+  if (t === ACID) { once('Acid would eat the drill. A lab product can cancel it'); return false; }
+  if (t === HOT) { once('Too much radiation. A lab product can shield it'); return false; }
   if (t > ORE && full()) { once('Cargo is full. You can dig soil, but not ' + ELS[t - ORE - 1].name.toLowerCase()); return false; }
   const gap = L + 1 - stat('drill'); if (gap > 2) { once(LAYERS[L].name + ' is too hard. Upgrade your drill'); return false; }
   P.drill = { tx, ty, fx: S.x, fy: S.y, t: 0, dur: digSeconds(gap) * (1 - Math.min(.25, P.chain * .025)), type: t, L }; P.aim = aim; P.vx = P.vy = 0; return true;
@@ -167,7 +170,7 @@ function useItem(k) {
   if (k === 'warp') { if (S.y < 0) return ui.toast('You are already at the surface'); burst(S.x, S.y, ['#8ff0ff', '#fff'], 40, 5, true); S.x = PAD; S.y = -HH; resetPod(); sfx.make(); }
   if (k === 'blast') {
     if (S.y < 0) return ui.toast('Go underground first'); const cx = Math.floor(S.x), cy = Math.floor(S.y); let n = 0; P.drill = null;
-    for (let y = cy - 1; y <= cy + 1; y++) for (let x = cx - 1; x <= cx + 1; x++) { const t = at(x, y); if (t === AIR || t === SLAB || t > ORE && full()) continue; tiles[y * W + x] = AIR; dug[y * W + x] = 1; dirty(x, y); burst(x + .5, y + .5, LAYERS[rowLayer(y)].col, 7, 4); if (t > ORE) collect(ELS[t - ORE - 1], x + .5, y + .5); else loot(t, x + .5, y + .5); n++; }
+    for (let y = cy - 1; y <= cy + 1; y++) for (let x = cx - 1; x <= cx + 1; x++) { const t = at(x, y); if (t === AIR || t === SLAB || t === ACID || t === HOT || t > ORE && full()) continue; tiles[y * W + x] = AIR; dug[y * W + x] = 1; dirty(x, y); burst(x + .5, y + .5, LAYERS[rowLayer(y)].col, 7, 4); if (t > ORE) collect(ELS[t - ORE - 1], x + .5, y + .5); else loot(t, x + .5, y + .5); n++; }
     burst(S.x, S.y, ['#ffcf4a', '#ff7a4a', '#fff'], 40, 7, true); shake = .5; sfx.boom();
   }
   S.items[k]--; save();
@@ -208,7 +211,7 @@ function step(dt) {
     }
     if (!P.drill && iy <= .3) P.aim = Math.abs(ix) > .3 ? (ix > 0 ? 'right' : 'left') : P.aim;
   }
-  doors();
+  doors(); Hazards.step(dt); if (P.dead) return;
   P.ext += ((P.drill ? 1 : 0) - P.ext) * Math.min(1, dt * 14);
   P.tilt += (P.vx * .025 - P.tilt) * Math.min(1, dt * 8);
   const row = Math.floor(S.y); S.best = Math.max(S.best, row);

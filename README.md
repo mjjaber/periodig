@@ -4,6 +4,8 @@ A mining game for phones and computers that teaches chemistry. Drive a drill pod
 
 The mission: build a ten-part rocket from what you find and bring a stranded space crew home. There are daily goals, ten hidden treasures, a drone that digs while you are away, and three places for saved games.
 
+Lab products also work in the mine: salt melts ice walls, bases cancel acid pools, carbon dioxide makes methane safe, water cools lava, and dense products shield radiation.
+
 Play: https://mjjaber.github.io/periodig/
 
 ## Controls

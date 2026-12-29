@@ -51,7 +51,7 @@ const Mission = (() => {
     newDay(); const key = S.day + '/' + S.dl; if (key === cacheKey) return cache; const R = rng(S.day * 7919 + S.dl * 13), one = a => a[R() * a.length | 0], L = S.dl, v = LAYER_VALUE[L];
     const e = one([...LAYERS[Math.max(0, L - 1)].els, ...LAYERS[L].els].filter(s => EL[s].layer < L || L === 0 || LAYERS[L].els.indexOf(s) < 8)), n = 3 + (R() * 3 | 0), deep = LAYERS[L].start + 12;
     cacheKey = key; return cache = [{ kind: 'el', el: e, n, text: `Dig up ${n} ${EL[e].name.toLowerCase()}`, hint: 'Found in: ' + LAYERS[EL[e].layer].name.toLowerCase() },
-      one([{ kind: 'make', n: 3, text: 'Make 3 lab products', hint: 'Any product counts' }, { kind: 'dig', n: 30, text: 'Dig up 30 elements', hint: 'Any element counts' }, { kind: 'sell', n: v * 40, text: 'Sell for $' + (v * 40).toLocaleString('en-US'), hint: 'Sell at the depot' }]),
+      one([{ kind: 'make', n: 3, text: 'Make 3 lab products', hint: 'Any product counts' }, { kind: 'dig', n: 30, text: 'Dig up 30 elements', hint: 'Any element counts' }, { kind: 'sell', n: v * 40, text: 'Sell for $' + (v * 40).toLocaleString('en-US'), hint: 'Sell at the depot' }, { kind: 'cure', n: 2, text: 'Clear 2 mine hazards', hint: 'Use lab products in the mine' }]),
       one([{ kind: 'chain', n: 6, text: 'Get a chain of 6', hint: 'Dig up elements quickly, one after another' }, { kind: 'depth', n: deep * M_PER_ROW, text: `Go down to ${(deep * M_PER_ROW).toLocaleString('en-US')} m`, hint: LAYERS[L].name }])];
   }
   function track(kind, n = 1, el) {

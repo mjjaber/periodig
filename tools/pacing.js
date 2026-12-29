@@ -5,7 +5,7 @@ const fs = require('fs'), vm = require('vm'), path = require('path'), dir = path
 const el = () => ({ getContext: () => ({}), addEventListener() {}, style: {} });
 const box = { console, Math, performance, setTimeout() {}, atob, btoa, matchMedia: () => ({ matches: false }), addEventListener() {}, document: { getElementById: el, createElement: el, addEventListener() {} }, localStorage: {} };
 vm.createContext(box);
-vm.runInContext(fs.readFileSync(dir + '/data.js', 'utf8') + '\n' + fs.readFileSync(dir + '/mission.js', 'utf8') + '\n' + fs.readFileSync(dir + '/game.js', 'utf8') + `
+vm.runInContext(fs.readFileSync(dir + '/data.js', 'utf8') + '\n' + fs.readFileSync(dir + '/hazards.js', 'utf8') + '\n' + fs.readFileSync(dir + '/mission.js', 'utf8') + '\n' + fs.readFileSync(dir + '/game.js', 'utf8') + `
 ;const ui = { toast() {}, found() {}, home() {}, hud() {}, saved() {}, relic() {} };
 globalThis.G = { newGame, stat, at, rowLayer, get S() { return S; }, get tiles() { return tiles; }, get dug() { return dug; }, UPGRADES, LAYERS, REC, RECIPES, EL, ELS, JOBS, W, DEPTH,
   digTime: gap => typeof digSeconds === 'function' ? digSeconds(gap) : clamp(.42 * 1.65 ** gap, .16, 2), DRAIN: typeof DRAIN === 'object' ? DRAIN : { drill: 1.6, fly: 2, drive: 1.1, idle: .4 } };`, box);
@@ -20,7 +20,7 @@ function play(crafts, seed) {
     const D = G.DRAIN, spend = (sec, d) => { time += sec * HUMAN; c -= sec * HUMAN * d; };
     const back = () => y / top * HUMAN * D.fly * 1.25;
     const enter = (nx, ny, down) => { if (rough(G.at(nx, ny))) { spend(1.5, D.drive); G.tiles[ny * G.W + nx] = 1; } const T = G.at(nx, ny); if (T === 0) spend(down ? 1 / Math.min(10, 15) : 1 / (top * .85), down ? D.idle : D.drive); else { spend(G.digTime(G.rowLayer(ny) + 1 - G.stat('drill')), D.drill); G.tiles[ny * G.W + nx] = 0; if (T > 10) { const e = G.ELS[T - 11]; if (n < G.stat('cargo')) { S.cargo[e.s] = (S.cargo[e.s] || 0) + 1; S.seen[e.s] = 1; n++; haul += e.val; } } } x = nx; y = ny; };
-    const deep = G.LAYERS[goal].start + 3, bad = T => T === 5; const rough = T => T >= 2 && T <= 4;
+    const deep = G.LAYERS[goal].start + 3, bad = T => T === 5 || T > 7 && T < 11; const rough = T => T >= 2 && T <= 4;
     for (let guard = 0; guard < 4000; guard++) {
       if (c < back() * 1.15 + 6) { end = 'battery'; break; } if (n >= G.stat('cargo')) { end = 'cargo'; break; }
       const near = y >= deep || G.stat('cargo') - n > 6 && y > 0; const r = Math.floor(G.stat('lamp') * 1.1); let go = 0;

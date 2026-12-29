@@ -14,3 +14,5 @@ du -ch $O/*.webp | tail -1; ls $O | wc -l
 if [ -f rk10.png ]; then magick rk?.png rk10.png -background none -layers flatten -resize 176x176 -gravity center -extent 176x176 rocket.png
 R() { for i in 0 1 2 3 4 5 6 7 8 9; do echo $1$i.png; done; }; magick montage $(R rl) fox.png bear.png rabbit.png cat.png drone.png chest.png gift.png station.png rocket.png null: $(R ri) -background none -geometry 176x176+0+0 -tile 10x3 PNG32:../mission.png; magick montage $(R df) $(R dc) -background none -geometry 160x160+0+0 -tile 10x2 PNG32:../decor.png
 magick ../mission.png -quality 84 $Q $O/mission.webp & magick ../decor.png -quality 80 $Q $O/decor.webp & magick station.png -quality 82 $Q $O/station.webp & wait; for i in 1 2 3 4 5 6 7 8 9 10; do magick rk$i.png -quality 82 $Q $O/rk$i.webp & done; wait; fi
+# mine hazards. hazard.webp: ice, acid, methane, lava, hot rock
+if [ -f hz4.png ]; then magick montage hz0.png hz1.png hz2.png hz3.png hz4.png -background none -geometry 176x176+0+0 -tile 5x1 PNG32:../hazard.png; magick ../hazard.png -quality 84 $Q $O/hazard.webp; for i in ice0 ice1 ice2 hot0 hot1; do magick $i.png -quality 84 $Q $O/$i.webp; done; fi
