@@ -6,6 +6,8 @@ The mission: build a ten-part rocket from what you find and bring a stranded spa
 
 Lab products also work in the mine: salt melts ice walls, bases cancel acid pools, carbon dioxide makes methane safe, water cools lava, and dense products shield radiation.
 
+From the magma basalt down, demons chase the pod through open tunnels. The workshop sells a ray gun with five levels. Now and then there is a meteor shower, an earthquake that opens a cave, or a visit from the trader.
+
 Play: https://mjjaber.github.io/periodig/
 
 ## Controls

@@ -37,9 +37,10 @@ const Mission = (() => {
   const nameOf = k => REC[k] ? REC[k].name : EL[k].name;
   const part = () => PARTS[S.parts], partReady = () => !!part() && part().need.every(([k, n]) => have(k) >= n);
   const partPay = i => LAYER_VALUE[i] * 25;
+  const spend = (k, n) => { if (REC[k]) return void (S.made[k] -= n); const a = Math.min(n, S.store[k] || 0); if (a) S.store[k] -= a; if (n > a) S.cargo[k] -= n - a; for (const b of [S.store, S.cargo]) if (!b[k]) delete b[k]; };
   function fit() {
     const p = part(); if (!p || !partReady()) return null; const pay = partPay(S.parts);
-    for (const [k, n] of p.need) if (REC[k]) S.made[k] -= n; else { const a = Math.min(n, S.store[k] || 0); if (a) S.store[k] -= a; if (n > a) S.cargo[k] -= n - a; for (const b of [S.store, S.cargo]) if (!b[k]) delete b[k]; }
+    for (const [k, n] of p.need) spend(k, n);
     S.parts++; S.money += pay; return { p, pay, paint: S.parts };
   }
 
@@ -52,7 +53,7 @@ const Mission = (() => {
     const e = one([...LAYERS[Math.max(0, L - 1)].els, ...LAYERS[L].els].filter(s => EL[s].layer < L || L === 0 || LAYERS[L].els.indexOf(s) < 8)), n = 3 + (R() * 3 | 0), deep = LAYERS[L].start + 12;
     cacheKey = key; return cache = [{ kind: 'el', el: e, n, text: `Dig up ${n} ${EL[e].name.toLowerCase()}`, hint: 'Found in: ' + LAYERS[EL[e].layer].name.toLowerCase() },
       one([{ kind: 'make', n: 3, text: 'Make 3 lab products', hint: 'Any product counts' }, { kind: 'dig', n: 30, text: 'Dig up 30 elements', hint: 'Any element counts' }, { kind: 'sell', n: v * 40, text: 'Sell for $' + (v * 40).toLocaleString('en-US'), hint: 'Sell at the depot' }, { kind: 'cure', n: 2, text: 'Clear 2 mine hazards', hint: 'Use lab products in the mine' }]),
-      one([{ kind: 'chain', n: 6, text: 'Get a chain of 6', hint: 'Dig up elements quickly, one after another' }, { kind: 'depth', n: deep * M_PER_ROW, text: `Go down to ${(deep * M_PER_ROW).toLocaleString('en-US')} m`, hint: LAYERS[L].name }])];
+      one([{ kind: 'chain', n: 6, text: 'Get a chain of 6', hint: 'Dig up elements quickly, one after another' }, { kind: 'depth', n: deep * M_PER_ROW, text: `Go down to ${(deep * M_PER_ROW).toLocaleString('en-US')} m`, hint: LAYERS[L].name }, ...(L >= Demons.HOME ? [{ kind: 'demon', n: 2, text: 'Escape or shoot 2 demons', hint: 'They live in magma basalt and below' }] : [])])];
   }
   function track(kind, n = 1, el) {
     goals().forEach((g, i) => { if (g.kind !== kind || g.el && g.el !== el) return; const k = 'g' + i, was = S[k]; if (was >= g.n) return; S[k] = Math.min(g.n, kind === 'chain' || kind === 'depth' ? Math.max(was, n) : was + n); if (S[k] >= g.n) { ui.toast('Goal done: ' + g.text); sfx.find(); } });
@@ -87,5 +88,5 @@ const Mission = (() => {
     if (!S.parts && S.trips < 1) return ['Bring the crew home', 'Dig, then come back up']; const p = part(); if (partReady()) return [p.name, 'Ready to fit!'];
     return [p.name, p.need.filter(([k, n]) => have(k) < n).map(([k, n]) => `${n - have(k)} ${nameOf(k).toLowerCase()}`).join(', ')];
   }
-  return { relicCount, worth, today, have, nameOf, part, partReady, partPay, fit, goals, track, claimable, claim, pay, GIFTS, giftReady, giftText, openGift, droneRate, CAP, away, chest, relic, next, newDay };
+  return { relicCount, worth, today, have, spend, nameOf, part, partReady, partPay, fit, goals, track, claimable, claim, pay, GIFTS, giftReady, giftText, openGift, droneRate, CAP, away, chest, relic, next, newDay };
 })();

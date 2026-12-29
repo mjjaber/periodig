@@ -13,7 +13,8 @@ let S, tiles, dug;
 const fresh = () => ({ v: 1, seed: Math.random() * 1e9 | 0, money: 0, up: { drill: 0, battery: 0, cool: 0, cargo: 0, hull: 0, engine: 0, lamp: 0 },
   items: { patch: 1, cell: 1, blast: 1, warp: 0 }, cargo: {}, store: {}, made: {}, seen: {}, known: {}, job: 0, collider: 0, best: 0, trips: 0,
   quiz: 0, quizRight: 0, tut: 0, charge: 100, hull: 100, x: PAD, y: -HH, mute: 0, quiet: 0, won: 0, started: 0,
-  parts: 0, launched: 0, met: 0, relics: 0, paint: 0, tod: .5, seenAt: 0, day: 0, dl: 0, g0: 0, g1: 0, g2: 0, c0: 0, c1: 0, c2: 0, cb: 0, gday: 0, gifts: 0, chain: 0, tests: 0, met2: 0 });
+  parts: 0, launched: 0, met: 0, relics: 0, paint: 0, tod: .5, seenAt: 0, day: 0, dl: 0, g0: 0, g1: 0, g2: 0, c0: 0, c1: 0, c2: 0, cb: 0, gday: 0, gifts: 0, chain: 0, tests: 0, met2: 0,
+  gun: 0, shots: 0, kills: 0, fled: 0, demon: 0, ev: 240, tr: 0, trT: 0, extra: {} }); // extra: tiles that an earthquake placed
 const stat = k => UPGRADES[k].lv[S.up[k]][2];
 const full = () => cargoCount() >= stat('cargo');
 const cargoCount = () => Object.values(S.cargo).reduce((a, b) => a + b, 0);
@@ -83,13 +84,14 @@ function load(text) {
   for (const k in n.items) n.items[k] = num(d.items[k] ?? 0, 0, 999) | 0;
   for (const g of ['cargo', 'store', 'seen']) for (const k in d[g]) if (EL[k]) n[g][k] = num(d[g][k], 0, 1e6) | 0;
   for (const g of ['made', 'known']) for (const k in d[g]) if (REC[k]) n[g][k] = num(d[g][k], 0, 1e6) | 0;
-  n.job = clamp(n.job | 0, 0, JOBS.length); n.parts = clamp(n.parts | 0, 0, PARTS.length); n.relics &= 1023; n.tests = Math.max(0, n.tests | 0); n.met2 = Math.max(0, n.met2 | 0); n.paint = clamp(n.paint | 0, 0, n.parts); n.dl = clamp(n.dl | 0, 0, 9); n.tod = clamp(n.tod, 0, 1); n.seed |= 0; const bits = atob(String(d.dug || '')) && d.dug;
-  S = n; buildWorld(); if (bits) unpack(bits);
+  n.job = clamp(n.job | 0, 0, JOBS.length); n.parts = clamp(n.parts | 0, 0, PARTS.length); n.relics &= 1023; n.tests = Math.max(0, n.tests | 0); n.met2 = Math.max(0, n.met2 | 0); n.gun = clamp(n.gun | 0, 0, GUNS.length); n.shots = clamp(n.shots | 0, 0, n.gun ? GUNS[n.gun - 1][2] : 0); n.tr = clamp(n.tr | 0, 0, RECIPES.length);
+  for (const k in d.extra) { const t = d.extra[k] | 0; if (+k >= W && +k < W * DEPTH && (t === CHEST || t > ORE && t <= ORE + 118)) n.extra[+k | 0] = t; } n.paint = clamp(n.paint | 0, 0, n.parts); n.dl = clamp(n.dl | 0, 0, 9); n.tod = clamp(n.tod, 0, 1); n.seed |= 0; const bits = atob(String(d.dug || '')) && d.dug;
+  S = n; buildWorld(); if (bits) unpack(bits); for (const k in S.extra) if (!dug[k]) tiles[k] = S.extra[k]; Events.clear();
   S.x = clamp(S.x, HW, W - HW); S.y = clamp(S.y, -12, DEPTH - HH); S.hull = clamp(S.hull, 1, stat('hull')); S.charge = clamp(S.charge, 0, stat('battery'));
   if (boxHits(S.x, S.y)) { S.x = PAD; S.y = -HH; }
   resetPod();
 }
-function newGame() { S = fresh(); buildWorld(); resetPod(); }
+function newGame() { S = fresh(); buildWorld(); resetPod(); Events.clear(); }
 
 /* ---------- sound ---------- */
 let AC, bus, motor, motorGain, noise, noiseGain, noiseFilt;
@@ -116,13 +118,14 @@ const sfx = {
   coin: () => [988, 1319].forEach((f, i) => tone(f, .18, 'square', .04, i * .07)),
   bad: () => tone(170, .25, 'sawtooth', .07, 0, 90), hit: () => tone(110, .2, 'square', .1, 0, 40),
   boom: () => { tone(90, .6, 'sawtooth', .22, 0, 25); tone(55, .8, 'sine', .3, 0, 22); },
+  growl: () => { tone(95, .7, 'sawtooth', .16, 0, 48); tone(140, .5, 'square', .05, .1, 60); }, ray: () => { tone(1800, .3, 'sawtooth', .1, 0, 240); tone(900, .35, 'square', .06, .02, 120); }, quake: () => { for (let i = 0; i < 6; i++) tone(50 + Math.random() * 25, .5, 'sawtooth', .18, i * .3, 28); },
   tap: () => tone(620, .05, 'sine', .06), make: () => [0, 3, 7, 10, 14, 19].forEach((n, i) => tone(262 * 2 ** (n / 12), .5, 'sine', .09, i * .06))
 };
 
 /* ---------- pod ---------- */
 const P = { vx: 0, vy: 0, face: 1, aim: 'down', drill: null, ground: true, thrust: 0, spin: 0, tilt: 0, hurt: 0, dead: 0, heat: 0, ext: 0, inside: null, chain: 0, chainT: 0 };
 const input = { x: 0, y: 0 }; const cam = { x: PAD, y: -2, snap: true }; let paused = true, time = 0, shake = 0, parts = [], floats = [], rings = [], hintAt = 0;
-function resetPod() { Object.assign(P, { vx: 0, vy: 0, drill: null, dead: 0, heat: 0, chain: 0, chainT: 0, rad: 0 }); parts = []; floats = []; rings = []; cam.snap = true; }
+function resetPod() { Object.assign(P, { vx: 0, vy: 0, drill: null, dead: 0, heat: 0, chain: 0, chainT: 0, rad: 0 }); parts = []; floats = []; rings = []; cam.snap = true; Demons.clear(); }
 function boxHits(x, y) { for (let j = Math.floor(y - HH + .001); j <= Math.floor(y + HH - .001); j++) for (let i = Math.floor(x - HW); i <= Math.floor(x + HW - .0001); i++) if (at(i, j) !== AIR) return true; return false; }
 const atSurface = () => S.y < 0 && P.ground && !P.dead;
 function hurt(n, why) { if (P.dead || n <= 0) return; S.hull -= n; P.hurt = .3; P.why = why; if (S.hull <= 0) { S.hull = 0; rescue(why); } }
@@ -171,7 +174,7 @@ function useItem(k) {
   if (k === 'blast') {
     if (S.y < 0) return ui.toast('Go underground first'); const cx = Math.floor(S.x), cy = Math.floor(S.y); let n = 0; P.drill = null;
     for (let y = cy - 1; y <= cy + 1; y++) for (let x = cx - 1; x <= cx + 1; x++) { const t = at(x, y); if (t === AIR || t === SLAB || t === ACID || t === HOT || t > ORE && full()) continue; tiles[y * W + x] = AIR; dug[y * W + x] = 1; dirty(x, y); burst(x + .5, y + .5, LAYERS[rowLayer(y)].col, 7, 4); if (t > ORE) collect(ELS[t - ORE - 1], x + .5, y + .5); else loot(t, x + .5, y + .5); n++; }
-    burst(S.x, S.y, ['#ffcf4a', '#ff7a4a', '#fff'], 40, 7, true); shake = .5; sfx.boom();
+    burst(S.x, S.y, ['#ffcf4a', '#ff7a4a', '#fff'], 40, 7, true); shake = .5; sfx.boom(); Demons.blast();
   }
   S.items[k]--; save();
 }
@@ -211,7 +214,7 @@ function step(dt) {
     }
     if (!P.drill && iy <= .3) P.aim = Math.abs(ix) > .3 ? (ix > 0 ? 'right' : 'left') : P.aim;
   }
-  doors(); Hazards.step(dt); if (P.dead) return;
+  doors(); Hazards.step(dt); Demons.step(dt); Events.step(dt); if (P.dead) return;
   P.ext += ((P.drill ? 1 : 0) - P.ext) * Math.min(1, dt * 14);
   P.tilt += (P.vx * .025 - P.tilt) * Math.min(1, dt * 8);
   const row = Math.floor(S.y); S.best = Math.max(S.best, row);
